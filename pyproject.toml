@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xhs-gif-downloader"
+version = "1.0.0"
+description = "小红书 Live Photo 视频提取与 GIF 转换工具"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "requests>=2.25",
+]
+
+[project.optional-dependencies]
+ffmpeg = ["imageio-ffmpeg>=0.4"]
+
+[project.scripts]
+xhs-gif-downloader = "xhs_downloader.cli:main"
+
+[tool.setuptools]
+packages = ["xhs_downloader"]
