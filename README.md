@@ -11,6 +11,7 @@
 
 - 从笔记页面内嵌数据中定位 Live Photo 视频，无需登录（仅限公开笔记）
 - 输出 MP4、GIF 或两者，GIF 宽度、帧率、颜色数均可调
+- 默认下载第一张，`--all` 可下载笔记内全部 Live Photo，文件名以 `_1`、`_2` 区分
 - 下载优先使用 HTTPS，带超时与失败重试
 - 自动查找 ffmpeg：PATH 中没有时回退到 `imageio-ffmpeg` 自带的二进制
 <!-- readme-skill:end overview -->
@@ -73,6 +74,7 @@ xhs-gif-downloader "<分享链接>" -o xhs_6b02b820
 | `url` | 小红书笔记分享链接 | 必填 |
 | `-o, --output` | 输出路径，扩展名可省略；目录不存在会自动创建 | 笔记 ID |
 | `-f, --format` | 输出格式：`gif`、`mp4`、`both` | `both` |
+| `--all` | 下载笔记内全部 Live Photo | 关闭 |
 | `--width` | GIF 宽度（像素） | `480` |
 | `--fps` | GIF 帧率 | `15` |
 | `--colors` | GIF 调色板颜色数（2–256） | `128` |
@@ -92,6 +94,9 @@ xhs-gif-downloader "<分享链接>" --format gif --width 240 --fps 8 --colors 64
 
 # 只下载原视频
 xhs-gif-downloader "<分享链接>" --format mp4 -o clip.mp4
+
+# 下载笔记内全部 Live Photo，输出 合集_1、合集_2……
+xhs-gif-downloader "<分享链接>" --all -o 合集
 ```
 <!-- readme-skill:end usage -->
 

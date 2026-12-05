@@ -14,9 +14,10 @@ from .client import DownloadError, XhsClient
 from .converter import ConversionError, to_gif
 from .extract import (
     ExtractionError,
+    VideoAsset,
     extract_note_id,
     parse_initial_state,
-    pick_live_photo,
+    pick_live_photos,
 )
 
 __all__ = ["build_parser", "main"]
@@ -48,6 +49,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("gif", "mp4", "both"),
         default="both",
         help="输出格式（默认：both）",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="下载笔记内全部 Live Photo（默认只下载第一张）",
     )
     parser.add_argument("--width", type=int, default=480, help="GIF 宽度，像素（默认：480）")
     parser.add_argument("--fps", type=int, default=15, help="GIF 帧率（默认：15）")
@@ -112,48 +118,85 @@ def _run(args: argparse.Namespace) -> int:
 
         _LOGGER.info("解析笔记数据…")
         state = parse_initial_state(html)
-        asset = pick_live_photo(state, note_id)
-        _LOGGER.info("找到视频：%s 编码，%s 画质", asset.codec, asset.quality)
+        assets = pick_live_photos(state, note_id)
+        if not args.all:
+            assets = assets[:1]
+
+        total = len(assets)
+        if total > 1:
+            _LOGGER.info("共找到 %d 张 Live Photo", total)
 
         temp_dir = Path(tempfile.mkdtemp(prefix="xhs-gif-downloader-"))
+        failed = 0
         try:
-            source = temp_dir / "source.mp4"
-            _LOGGER.info("下载视频…")
-            size = client.download(asset.url, source)
-            _LOGGER.info("下载完成：%s", _human_size(size))
-
-            mp4_path = output_base.with_suffix(".mp4")
-            gif_path = output_base.with_suffix(".gif")
-
-            if args.format in ("mp4", "both"):
-                shutil.copyfile(source, mp4_path)
-                _LOGGER.info(
-                    "已保存 MP4：%s（%s）",
-                    mp4_path,
-                    _human_size(mp4_path.stat().st_size),
+            for index, asset in enumerate(assets, start=1):
+                label = f"第 {index}/{total} 张" if total > 1 else ""
+                prefix = f"{label} " if label else ""
+                output = (
+                    output_base
+                    if total == 1
+                    else output_base.with_name(f"{output_base.name}_{index}")
                 )
-
-            if args.format in ("gif", "both"):
-                gif_source = mp4_path if args.format == "both" else source
                 _LOGGER.info(
-                    "转换 GIF（宽 %dpx，%dfps，%d 色）…",
-                    args.width,
-                    args.fps,
-                    args.colors,
+                    "%s视频：%s 编码，%s 画质", prefix, asset.codec, asset.quality
                 )
-                to_gif(gif_source, gif_path, args.width, args.fps, args.colors)
-                _LOGGER.info(
-                    "已保存 GIF：%s（%s）",
-                    gif_path,
-                    _human_size(gif_path.stat().st_size),
-                )
+                try:
+                    _save_one(client, asset, output, temp_dir, index, prefix, args)
+                except (DownloadError, ConversionError, OSError) as exc:
+                    failed += 1
+                    _LOGGER.error("%s处理失败：%s", prefix, exc)
         finally:
             if args.keep_temp:
                 _LOGGER.info("临时文件保留在：%s", temp_dir)
             else:
                 shutil.rmtree(temp_dir, ignore_errors=True)
 
-    return 0
+    return 1 if failed else 0
+
+
+def _save_one(
+    client: XhsClient,
+    asset: VideoAsset,
+    output_base: Path,
+    temp_dir: Path,
+    index: int,
+    prefix: str,
+    args: argparse.Namespace,
+) -> None:
+    source = temp_dir / f"source_{index}.mp4"
+
+    _LOGGER.info("%s下载视频…", prefix)
+    size = client.download(asset.url, source)
+    _LOGGER.info("%s下载完成：%s", prefix, _human_size(size))
+
+    mp4_path = output_base.with_suffix(".mp4")
+    gif_path = output_base.with_suffix(".gif")
+
+    if args.format in ("mp4", "both"):
+        shutil.copyfile(source, mp4_path)
+        _LOGGER.info(
+            "%s已保存 MP4：%s（%s）",
+            prefix,
+            mp4_path,
+            _human_size(mp4_path.stat().st_size),
+        )
+
+    if args.format in ("gif", "both"):
+        gif_source = mp4_path if args.format == "both" else source
+        _LOGGER.info(
+            "%s转换 GIF（宽 %dpx，%dfps，%d 色）…",
+            prefix,
+            args.width,
+            args.fps,
+            args.colors,
+        )
+        to_gif(gif_source, gif_path, args.width, args.fps, args.colors)
+        _LOGGER.info(
+            "%s已保存 GIF：%s（%s）",
+            prefix,
+            gif_path,
+            _human_size(gif_path.stat().st_size),
+        )
 
 
 def _resolve_output(

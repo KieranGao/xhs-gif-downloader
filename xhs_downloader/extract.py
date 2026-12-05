@@ -19,6 +19,7 @@ __all__ = [
     "extract_note_id",
     "parse_initial_state",
     "pick_live_photo",
+    "pick_live_photos",
 ]
 
 _STATE_MARKER = "window.__INITIAL_STATE__"
@@ -78,12 +79,18 @@ def parse_initial_state(html: str) -> Dict[str, Any]:
 
 
 def pick_live_photo(state: Dict[str, Any], note_id: str) -> VideoAsset:
-    """在笔记图片列表中找出 Live Photo 视频，优先高清 H.264。"""
+    """返回第一张 Live Photo 视频，兼容只取单张的调用方。"""
+    return pick_live_photos(state, note_id)[0]
+
+
+def pick_live_photos(state: Dict[str, Any], note_id: str) -> List[VideoAsset]:
+    """按图片顺序返回笔记内全部 Live Photo 视频，优先高清 H.264。"""
     note = _locate_note(state, note_id)
     images = note.get("imageList") or []
     if not isinstance(images, list):
         raise ExtractionError("笔记数据中的 imageList 格式异常")
 
+    assets: List[VideoAsset] = []
     for image in images:
         if not isinstance(image, dict) or not image.get("livePhoto"):
             continue
@@ -91,11 +98,13 @@ def pick_live_photo(state: Dict[str, Any], note_id: str) -> VideoAsset:
         if asset is None:
             asset = _asset_from_info_list(image.get("infoList") or [])
         if asset is not None:
-            return asset
+            assets.append(asset)
 
-    raise ExtractionError(
-        "该笔记没有可用的 Live Photo 视频（可能不是动图，或内容需要登录才能查看）"
-    )
+    if not assets:
+        raise ExtractionError(
+            "该笔记没有可用的 Live Photo 视频（可能不是动图，或内容需要登录才能查看）"
+        )
+    return assets
 
 
 def _find_state_object(html: str) -> Optional[int]:
